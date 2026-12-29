@@ -4,6 +4,36 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>نظام إدارة المصنع والحسابات</title>
+        /* ترويسة اللوجو */
+        .company-header { text-align: center; margin-bottom: 15px; border-bottom: 2px solid var(--gold); padding-bottom: 10px; }
+        .company-header img { max-height: 75px; object-fit: contain; margin-bottom: 5px; }
+
+        /* تقسيم الأرشيف لنصفين */
+        .split-archive { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        @media (max-width: 768px) { .split-archive { grid-template-columns: 1fr; } }
+        .archive-col { background: #0d131f; padding: 15px; border-radius: 10px; border: 1px solid #2a3650; }
+        .archive-col h3 { color: var(--blue); border-bottom: 1px solid #2a3650; padding-bottom: 8px; margin-top: 0; text-align: center; }
+
+        /* تنسيق الجدول المنسق داخل البطاقات */
+        .mini-table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 13px; }
+        .mini-table th, .mini-table td { border: 1px solid #33425e; padding: 6px; text-align: center; }
+        .mini-table th { background: #1b2438; color: var(--gold); }
+        .print-card-btn { background: var(--gold); color: #000; border: none; padding: 5px 12px; border-radius: 5px; font-weight: bold; cursor: pointer; font-size: 12px; margin-top: 8px; }
+
+        /* دعم الطباعة على كافة الطابعات (A4 + الطابعات الحرارية 80mm/58mm) */
+        @media print {
+            @page { margin: 5mm; size: auto; }
+            body { background: #fff !important; color: #000 !important; padding: 0; margin: 0; width: 100%; }
+            .nav-bar, .btn, .delete-x-btn, .print-card-btn, .no-print { display: none !important; }
+            .section, .record-card { background: #fff !important; color: #000 !important; border: 1px solid #000 !important; box-shadow: none !important; width: 100% !important; max-width: 100% !important; padding: 5px !important; }
+            .company-header { border-bottom: 2px solid #000 !important; }
+            .company-header img { max-height: 60px !important; }
+            table, .mini-table { width: 100% !important; font-size: 12px !important; }
+            th, td, .mini-table th, .mini-table td { border: 1px solid #000 !important; color: #000 !important; background: #fff !important; padding: 4px !important; }
+            body.printing-single .section { display: none !important; }
+            body.printing-single #single-print-area { display: block !important; }
+        }
+
     <style>
         :root {
             --bg-dark: #0a0e17;
@@ -65,11 +95,17 @@
         <button class="nav-btn active" onclick="switchTab('docs-sec', this)">📄 الفواتير وعروض السعر</button>
         <button class="nav-btn" onclick="switchTab('receipt-sec', this)">💵 إيصال استلام نقدية</button>
         <button class="nav-btn" onclick="switchTab('prod-sec', this)">⚖️ حاسبة الإنتاج والغسيل</button>
-        <button class="nav-btn" onclick="switchTab('archive-sec', this); loadData();">☁️ الأرشيف السحابي</button>
+        <button class="nav-btn" onclick="switchTab('archive-docs-sec', this); loadData();">☁️ أرشيف الفواتير وعروض السعر</button>
+        <button class="nav-btn" onclick="switchTab('archive-ops-sec', this); loadData();">📊 أرشيف حساب النسبة والإيصالات</button>
     </div>
 
     <!-- القسم 1: الفواتير وعروض السعر -->
     <div id="docs-sec" class="section active">
+        <div class="company-header">
+            <img src="logo.png" alt="شعار الشركة" onerror="this.style.display='none'">
+            <div style="font-weight:bold; color:var(--gold); font-size:18px;">The HONOR للصناعات الغذائية</div>
+        </div>
+
         <h2>إنشاء فاتورة / عرض سعر</h2>
         <div class="row">
             <div class="col form-group">
@@ -121,6 +157,11 @@
 
     <!-- القسم 2: إيصال استلام نقدية -->
     <div id="receipt-sec" class="section">
+        <div class="company-header">
+            <img src="logo.png" alt="شعار الشركة" onerror="this.style.display='none'">
+            <div style="font-weight:bold; color:var(--gold); font-size:18px;">The HONOR للصناعات الغذائية</div>
+        </div>
+
         <h2>إيصال استلام نقدية</h2>
         <div class="row">
             <div class="col form-group">
@@ -144,8 +185,24 @@
 
     <!-- القسم 3: حاسبة نسبة الخام والهالك والغسيل -->
     <div id="prod-sec" class="section">
+        <div class="company-header">
+            <img src="logo.png" alt="شعار الشركة" onerror="this.style.display='none'">
+            <div style="font-weight:bold; color:var(--gold); font-size:18px;">The HONOR للصناعات الغذائية</div>
+        </div>
+
         <h2>حاسبة كفاءة الإنتاج والهالك والغسيل</h2>
         <div class="row">
+            <div class="row">
+                <div class="col form-group">
+                    <label>اسم مهندس الوردية</label>
+                    <input type="text" id="shift-engineer" placeholder="أدخل اسم مهندس الوردية">
+                </div>
+                <div class="col form-group">
+                    <label>تاريخ ووقت الاستخراج</label>
+                    <input type="text" id="shift-datetime" readonly>
+                </div>
+            </div>
+
             <div class="col form-group">
                 <label>وزن الخام الداخل (كجم)</label>
                 <input type="number" id="w-total" placeholder="مثال: 1000" oninput="calcProduction()">
@@ -185,12 +242,39 @@
         <button class="btn btn-save no-print" onclick="saveProduction()">💾 تسجيل التقرير في Drive</button>
     </div>
 
-    <!-- القسم 4: الأرشيف السحابي -->
-    <div id="archive-sec" class="section">
-        <h2>الأرشيف السحابي (Google Drive)</h2>
-        <p style="font-size: 13px; color: #aaa;">اضغط على علامة (X) أعلى يسار أي مستند لحذفه نهائياً برقم الإدارة السري.</p>
-        <div id="records-container">جاري تحميل البيانات...</div>
+    <!-- القسم 4: أرشيف الفواتير وعروض السعر (مقسوم نصفين) -->
+    <div id="archive-docs-sec" class="section" style="max-width: 1200px;">
+        <h2>أرشيف الفواتير وعروض السعر</h2>
+        <div class="split-archive">
+            <div class="archive-col">
+                <h3>🧾 فواتير المبيعات</h3>
+                <div id="invoices-list">جاري التحميل...</div>
+            </div>
+            <div class="archive-col">
+                <h3>📋 عروض الأسعار</h3>
+                <div id="quotes-list">جاري التحميل...</div>
+            </div>
+        </div>
     </div>
+
+    <!-- القسم 5: أرشيف حساب النسبة والإيصالات (مقسوم نصفين) -->
+    <div id="archive-ops-sec" class="section" style="max-width: 1200px;">
+        <h2>أرشيف حساب النسبة والإيصالات</h2>
+        <div class="split-archive">
+            <div class="archive-col">
+                <h3>💵 إيصالات استلام النقدية</h3>
+                <div id="receipts-list">جاري التحميل...</div>
+            </div>
+            <div class="archive-col">
+                <h3>⚖️ تقارير نسبة الإنتاجية والغسيل</h3>
+                <div id="production-list">جاري التحميل...</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- منطقة مخفية لطباعة أي مستند منفرد من الأرشيف -->
+    <div id="single-print-area" style="display:none;"></div>
+
 
     <script src="app.js"></script>
     <script src="delete-handler.js"></script>
