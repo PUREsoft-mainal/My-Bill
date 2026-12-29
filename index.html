@@ -93,6 +93,24 @@
             input, select, textarea { border: none; background: transparent; color: #000; font-weight: bold; }
             th { background: #eee !important; color: #000 !important; }
         }
+
+                /* تصغير شريط البحث وجعل الخانات مرنة على قدر الأرقام */
+        .filter-box { padding: 6px 10px !important; margin-bottom: 10px !important; }
+        .filter-box .row { gap: 6px; align-items: center; justify-content: flex-start; }
+        .filter-box .col { flex: 0 0 auto !important; min-width: unset !important; display: flex; align-items: center; gap: 4px; }
+        .filter-box label { margin: 0; font-size: 11px; white-space: nowrap; }
+        .filter-box input {
+            width: 38px;
+            height: 22px;
+            padding: 8px 4px;
+            font-size: 12px;
+            text-align: center;
+            box-sizing: border-box;
+        }
+        /* خانة السنة أعرض قليلاً لتسع 4 أرقام */
+        .filter-box input[id^="f-year"] { width: 52px; }
+        .filter-box .btn { padding: 4px 10px; font-size: 12px; height: 24px; line-height: 1; }
+
     </style>
 </head>
 
@@ -344,6 +362,14 @@
 
     <script src="app.js"></script>
     <script src="delete-handler.js"></script>
+        <script>
+        document.querySelectorAll('.filter-box input').forEach(inp => {
+            inp.addEventListener('input', function() {
+                this.style.width = Math.max(38, (this.value.length + 2) * 9) + 'px';
+            });
+        });
+    </script>
+
 </body>
 </html>
 
