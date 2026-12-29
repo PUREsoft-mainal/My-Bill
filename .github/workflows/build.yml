@@ -64,14 +64,12 @@ jobs:
 
       - name: Create Electron Wrapper & Build
         run: |
-          mkdir www
-          copy *.html www\ 2>nul
-          copy *.js www\ 2>nul
-          copy *.json www\ 2>nul
-          copy *.png www\ 2>nul
+          New-Item -ItemType Directory -Force -Path www | Out-Null
+          Copy-Item *.html, *.js, *.json, *.png -Destination www\ -ErrorAction SilentlyContinue
           npm init -y
+          npm pkg set main="main.js"
           npm install --save-dev electron electron-packager
-          echo const { app, BrowserWindow } = require('electron'); app.whenReady().then(() => { const win = new BrowserWindow({ width: 1200, height: 800, autoHideMenuBar: true, icon: 'www/logo.png' }); win.loadFile('www/index.html'); }); > main.js
+          node -e "require('fs').writeFileSync('main.js', 'const { app, BrowserWindow } = require(\'electron\'); app.whenReady().then(() => { const win = new BrowserWindow({ width: 1200, height: 800, autoHideMenuBar: true, icon: \'www/logo.png\' }); win.loadFile(\'www/index.html\'); });')"
           npx electron-packager . FactoryBill --platform=win32 --arch=x64 --out=dist --overwrite
 
       - name: Upload Windows App
