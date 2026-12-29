@@ -146,6 +146,16 @@ async function saveProduction() {
 }
 
 async function sendToDrive(payload) {
+    const saveBtns = document.querySelectorAll(".btn-save");
+    const originalTexts = Array.from(saveBtns).map(btn => btn.innerText);
+
+    // 1. تجميد أزرار الحفظ أثناء الرفع
+    saveBtns.forEach(btn => {
+        btn.disabled = true;
+        btn.style.opacity = "0.6";
+        btn.innerText = "⏳ جاري الحفظ في Drive...";
+    });
+
     try {
         const res = await fetch(GOOGLE_SCRIPT_URL, {
             method: "POST",
@@ -153,15 +163,54 @@ async function sendToDrive(payload) {
             body: JSON.stringify(payload)
         });
         const result = await res.json();
+
         if (result.success) {
             alert("✅ تم الحفظ في Google Drive بنجاح!");
+            clearCurrentForm(); // 2. مسح البيانات تلقائياً عند النجاح فقط
         } else {
             alert("❌ خطأ أثناء الحفظ: " + result.error);
         }
     } catch (e) {
-        alert("❌ تعذر الاتصال بالخادم، تأكد من اتصال الإنترنت.");
+        alert("❌ تعذر الاتصال بالخادم، لم يتم مسح البيانات. تأكد من الإنترنت وحاول مرة أخرى.");
+    } finally {
+        // 3. إعادة تفعيل الأزرار في كلتا الحالتين
+        saveBtns.forEach((btn, i) => {
+            btn.disabled = false;
+            btn.style.opacity = "1";
+            btn.innerText = originalTexts[i];
+        });
     }
 }
+
+// دالة تفريغ الخانات بعد نجاح الإرسال فقط
+function clearCurrentForm() {
+    // تفريغ الفاتورة / عرض السعر
+    document.getElementById("doc-client").value = "";
+    document.getElementById("items-body").innerHTML = `
+        <tr>
+            <td><input type="text" class="item-name" placeholder="اسم الصنف"></td>
+            <td><input type="number" class="item-qty" value="1" min="0" oninput="calcInvoice()"></td>
+            <td><input type="number" class="item-price" value="0" min="0" oninput="calcInvoice()"></td>
+            <td class="item-total">0.00</td>
+            <td class="no-print"><button onclick="removeRow(this)" style="color:red;background:none;border:none;cursor:pointer;">✖</button></td>
+        </tr>
+    `;
+    calcInvoice();
+
+    // تفريغ إيصال استلام النقدية
+    document.getElementById("rec-from").value = "";
+    document.getElementById("rec-amount").value = "";
+    document.getElementById("rec-reason").value = "";
+
+    // تفريغ حاسبة الإنتاج (مع إبقاء اسم مهندس الوردية وتحديث الوقت)
+    document.getElementById("w-total").value = "";
+    document.getElementById("w-product").value = "";
+    document.getElementById("w-waste").value = "";
+    const dtInput = document.getElementById("shift-datetime");
+    if (dtInput) dtInput.value = new Date().toLocaleString("ar-EG");
+    calcProduction();
+}
+
 
 async function loadData() {
     const containers = ["invoices-list", "quotes-list", "receipts-list", "production-list"];
