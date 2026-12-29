@@ -93,6 +93,24 @@
             input, select, textarea { border: none; background: transparent; color: #000; font-weight: bold; }
             th { background: #eee !important; color: #000 !important; }
         }
+
+                /* تصغير شريط البحث وجعل الخانات مرنة على قدر الأرقام */
+        .filter-box { padding: 6px 10px !important; margin-bottom: 10px !important; }
+        .filter-box .row { gap: 6px; align-items: center; justify-content: flex-start; }
+        .filter-box .col { flex: 0 0 auto !important; min-width: unset !important; display: flex; align-items: center; gap: 4px; }
+        .filter-box label { margin: 0; font-size: 11px; white-space: nowrap; }
+        .filter-box input {
+            width: 38px;
+            height: 22px;
+            padding: 8px 4px;
+            font-size: 12px;
+            text-align: center;
+            box-sizing: border-box;
+        }
+        /* خانة السنة أعرض قليلاً لتسع 4 أرقام */
+        .filter-box input[id^="f-year"] { width: 52px; }
+        .filter-box .btn { padding: 4px 10px; font-size: 12px; height: 24px; line-height: 1; }
+
     </style>
 </head>
 
@@ -124,7 +142,7 @@
         <div class="row">
             <div class="col form-group">
                 <label>نوع المستند</label>
-                <select id="doc-type">
+                <select id="doc-type" onchange="toggleTaxOptions()">
                     <option value="فاتورة مبيعات">فاتورة مبيعات</option>
                     <option value="عرض سعر">عرض سعر</option>
                 </select>
@@ -160,8 +178,26 @@
             </tbody>
         </table>
         <button class="btn btn-add no-print" onclick="addRow()">+ إضافة صنف جديد</button>
-        
-        <h3 style="text-align: left; color: var(--gold);">الإجمالي الكلي: <span id="grand-total">0.00</span> ج.م</h3>
+
+        <div class="row" style="margin-top: 10px; align-items: center;">
+            <div class="col form-group" id="tax-rate-box">
+                <label>نسبة الضريبة (%)</label>
+                <input type="number" id="tax-rate" value="14" min="0" oninput="calcInvoice()">
+            </div>
+            <div class="col form-group" id="quote-tax-mode-box" style="display:none;">
+                <label>حالة الضريبة في عرض السعر</label>
+                <select id="quote-tax-mode" onchange="calcInvoice()">
+                    <option value="شامل الضريبة">شامل الضريبة</option>
+                    <option value="غير شامل الضريبة">غير شامل الضريبة</option>
+                </select>
+            </div>
+        </div>
+
+        <div style="text-align: left; line-height: 1.8; margin-top: 10px;">
+            <div>المجموع الفرعي: <span id="sub-total">0.00</span> ج.م</div>
+            <div id="tax-amount-row">قيمة الضريبة: <span id="tax-amount">0.00</span> ج.م</div>
+            <h3 style="color: var(--gold); margin: 5px 0;">الإجمالي الكلي: <span id="grand-total">0.00</span> ج.م</h3>
+        </div>
 
         <div class="row no-print">
             <button class="btn btn-save" onclick="saveDocument()">💾 حفظ في Google Drive</button>
@@ -259,6 +295,23 @@
     <!-- القسم 4: أرشيف الفواتير وعروض السعر (مقسوم نصفين) -->
     <div id="archive-docs-sec" class="section" style="max-width: 1200px;">
         <h2>أرشيف الفواتير وعروض السعر</h2>
+        <div class="filter-box no-print" style="background:#0d131f; padding:12px; border-radius:8px; border:1px solid #2a3650; margin-bottom:15px;">
+            <div class="row" style="align-items:flex-end;">
+                <div class="col"><label>اليوم</label><input type="number" id="f-day-docs" placeholder="1-31" min="1" max="31"></div>
+                <div class="col"><label>الشهر</label><input type="number" id="f-month-docs" placeholder="1-12" min="1" max="12"></div>
+                <div class="col"><label>السنة</label><input type="number" id="f-year-docs" placeholder="2026" min="2020"></div>
+                <div class="col" style="display:flex; gap:8px;">
+                    <button class="btn btn-add" style="margin:0; flex:1;" onclick="applyArchiveFilter('docs')">بحث</button>
+                    <button class="btn" style="margin:0; flex:1; background:#555; color:#fff;" onclick="resetArchiveFilter('docs')">إعادة</button>
+                </div>
+            </div>
+            <div class="row" style="margin-top:8px;">
+                <div class="col"><label>الساعة (0-23)</label><input type="number" id="f-hour-docs" placeholder="اختياري" min="0" max="23"></div>
+                <div class="col"><label>الدقيقة (0-59)</label><input type="number" id="f-min-docs" placeholder="اختياري" min="0" max="59"></div>
+                <div class="col"><label>الثانية (0-59)</label><input type="number" id="f-sec-docs" placeholder="اختياري" min="0" max="59"></div>
+            </div>
+        </div>
+
         <div class="split-archive">
             <div class="archive-col">
                 <h3>🧾 فواتير المبيعات</h3>
@@ -274,6 +327,23 @@
     <!-- القسم 5: أرشيف حساب النسبة والإيصالات (مقسوم نصفين) -->
     <div id="archive-ops-sec" class="section" style="max-width: 1200px;">
         <h2>أرشيف حساب النسبة والإيصالات</h2>
+        <div class="filter-box no-print" style="background:#0d131f; padding:12px; border-radius:8px; border:1px solid #2a3650; margin-bottom:15px;">
+            <div class="row" style="align-items:flex-end;">
+                <div class="col"><label>اليوم</label><input type="number" id="f-day-ops" placeholder="1-31" min="1" max="31"></div>
+                <div class="col"><label>الشهر</label><input type="number" id="f-month-ops" placeholder="1-12" min="1" max="12"></div>
+                <div class="col"><label>السنة</label><input type="number" id="f-year-ops" placeholder="2026" min="2020"></div>
+                <div class="col" style="display:flex; gap:8px;">
+                    <button class="btn btn-add" style="margin:0; flex:1;" onclick="applyArchiveFilter('ops')">بحث</button>
+                    <button class="btn" style="margin:0; flex:1; background:#555; color:#fff;" onclick="resetArchiveFilter('ops')">إعادة</button>
+                </div>
+            </div>
+            <div class="row" style="margin-top:8px;">
+                <div class="col"><label>الساعة (0-23)</label><input type="number" id="f-hour-ops" placeholder="اختياري" min="0" max="23"></div>
+                <div class="col"><label>الدقيقة (0-59)</label><input type="number" id="f-min-ops" placeholder="اختياري" min="0" max="59"></div>
+                <div class="col"><label>الثانية (0-59)</label><input type="number" id="f-sec-ops" placeholder="اختياري" min="0" max="59"></div>
+            </div>
+        </div>
+
         <div class="split-archive">
             <div class="archive-col">
                 <h3>💵 إيصالات استلام النقدية</h3>
@@ -292,5 +362,13 @@
 
     <script src="app.js"></script>
     <script src="delete-handler.js"></script>
+        <script>
+        document.querySelectorAll('.filter-box input').forEach(inp => {
+            inp.addEventListener('input', function() {
+                this.style.width = Math.max(38, (this.value.length + 2) * 9) + 'px';
+            });
+        });
+    </script>
+
 </body>
 </html>
