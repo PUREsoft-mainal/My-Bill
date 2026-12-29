@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>نظام إدارة المصنع والحسابات</title>
+    <style>
+        :root {
+            --bg-dark: #0a0e17;
+            --card-bg: #131a29;
+            --gold: #ffd700;
+            --blue: #00d2ff;
+            --red: #ff3b3b;
+            --green: #00e676;
+            --text-light: #f0f4f8;
+        }
+        * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, sans-serif; }
+        body { background-color: var(--bg-dark); color: var(--text-light); margin: 0; padding: 15px; }
+        
+        .nav-bar { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 10px; margin-bottom: 20px; border-bottom: 1px solid #2a3650; }
+        .nav-btn { background: var(--card-bg); color: var(--gold); border: 1px solid var(--gold); padding: 10px 18px; border-radius: 8px; cursor: pointer; font-weight: bold; white-space: nowrap; transition: 0.3s; }
+        .nav-btn.active, .nav-btn:hover { background: var(--gold); color: #000; }
+
+        .section { display: none; background: var(--card-bg); padding: 20px; border-radius: 12px; border: 1px solid #253147; max-width: 850px; margin: auto; }
+        .section.active { display: block; }
+        h2 { color: var(--gold); margin-top: 0; border-bottom: 1px solid #2a3650; padding-bottom: 10px; }
+
+        .form-group { margin-bottom: 15px; }
+        label { display: block; margin-bottom: 5px; color: var(--blue); font-size: 14px; }
+        input, select, textarea { width: 100%; padding: 10px; border-radius: 6px; border: 1px solid #33425e; background: #0d131f; color: #fff; font-size: 15px; }
+        
+        .row { display: flex; gap: 10px; flex-wrap: wrap; }
+        .col { flex: 1; min-width: 140px; }
+
+        table { width: 100%; border-collapse: collapse; margin: 15px 0; }
+        th, td { border: 1px solid #2a3650; padding: 10px; text-align: center; }
+        th { background: #1b2438; color: var(--gold); }
+
+        .btn { padding: 12px 20px; border: none; border-radius: 8px; font-weight: bold; cursor: pointer; font-size: 15px; margin-top: 10px; }
+        .btn-save { background: var(--green); color: #000; width: 100%; }
+        .btn-add { background: var(--blue); color: #000; }
+        .btn-print { background: var(--gold); color: #000; margin-right: 10px; }
+
+        .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 15px; margin-top: 20px; }
+        .stat-box { background: #0d131f; padding: 15px; border-radius: 10px; text-align: center; border: 1px solid #2a3650; }
+        .stat-val { font-size: 26px; font-weight: bold; margin: 8px 0; }
+
+        .record-card { position: relative; background: #0d131f; border: 1px solid #2e3c56; border-radius: 10px; padding: 18px; margin-bottom: 15px; }
+        .delete-x-btn { position: absolute; top: 12px; left: 12px; background: var(--red); color: #fff; border: none; width: 30px; height: 30px; border-radius: 50%; font-weight: bold; cursor: pointer; font-size: 16px; display: flex; align-items: center; justify-content: center; }
+        .delete-x-btn:hover { background: #cc0000; }
+
+        @media print {
+            body { background: #fff; color: #000; }
+            .nav-bar, .btn, .delete-x-btn, .no-print { display: none !important; }
+            .section, .record-card { background: #fff; color: #000; border: 1px solid #000; box-shadow: none; }
+            input, select, textarea { border: none; background: transparent; color: #000; font-weight: bold; }
+            th { background: #eee !important; color: #000 !important; }
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="nav-bar">
+        <button class="nav-btn active" onclick="switchTab('docs-sec', this)">📄 الفواتير وعروض السعر</button>
+        <button class="nav-btn" onclick="switchTab('receipt-sec', this)">💵 إيصال استلام نقدية</button>
+        <button class="nav-btn" onclick="switchTab('prod-sec', this)">⚖️ حاسبة الإنتاج والغسيل</button>
+        <button class="nav-btn" onclick="switchTab('archive-sec', this); loadData();">☁️ الأرشيف السحابي</button>
+    </div>
+
+    <!-- القسم 1: الفواتير وعروض السعر -->
+    <div id="docs-sec" class="section active">
+        <h2>إنشاء فاتورة / عرض سعر</h2>
+        <div class="row">
+            <div class="col form-group">
+                <label>نوع المستند</label>
+                <select id="doc-type">
+                    <option value="فاتورة مبيعات">فاتورة مبيعات</option>
+                    <option value="عرض سعر">عرض سعر</option>
+                </select>
+            </div>
+            <div class="col form-group">
+                <label>اسم العميل / الشركة</label>
+                <input type="text" id="doc-client" placeholder="أدخل اسم العميل">
+            </div>
+            <div class="col form-group">
+                <label>اسم الموظف المسؤول</label>
+                <input type="text" id="emp-name" placeholder="اسمك" value="الإدارة">
+            </div>
+        </div>
+
+        <table id="items-table">
+            <thead>
+                <tr>
+                    <th>الصنف / البيان</th>
+                    <th>الكمية</th>
+                    <th>سعر الوحدة</th>
+                    <th>الإجمالي</th>
+                    <th class="no-print">حذف</th>
+                </tr>
+            </thead>
+            <tbody id="items-body">
+                <tr>
+                    <td><input type="text" class="item-name" placeholder="اسم الصنف"></td>
+                    <td><input type="number" class="item-qty" value="1" min="0" oninput="calcInvoice()"></td>
+                    <td><input type="number" class="item-price" value="0" min="0" oninput="calcInvoice()"></td>
+                    <td class="item-total">0.00</td>
+                    <td class="no-print"><button onclick="removeRow(this)" style="color:red;background:none;border:none;cursor:pointer;">✖</button></td>
+                </tr>
+            </tbody>
+        </table>
+        <button class="btn btn-add no-print" onclick="addRow()">+ إضافة صنف جديد</button>
+        
+        <h3 style="text-align: left; color: var(--gold);">الإجمالي الكلي: <span id="grand-total">0.00</span> ج.م</h3>
+
+        <div class="row no-print">
+            <button class="btn btn-save" onclick="saveDocument()">💾 حفظ في Google Drive</button>
+            <button class="btn btn-print" onclick="window.print()">🖨️ طباعة / PDF</button>
+        </div>
+    </div>
+
+    <!-- القسم 2: إيصال استلام نقدية -->
+    <div id="receipt-sec" class="section">
+        <h2>إيصال استلام نقدية</h2>
+        <div class="row">
+            <div class="col form-group">
+                <label>استلمنا من السيد / السادة</label>
+                <input type="text" id="rec-from" placeholder="اسم الدافع">
+            </div>
+            <div class="col form-group">
+                <label>المبلغ المستلم (ج.م)</label>
+                <input type="number" id="rec-amount" placeholder="0.00">
+            </div>
+        </div>
+        <div class="form-group">
+            <label>وذلك قيمة (البيان)</label>
+            <input type="text" id="rec-reason" placeholder="مثال: دفعة تحت الحساب / تصنيع خط إنتاج">
+        </div>
+        <div class="row no-print">
+            <button class="btn btn-save" onclick="saveReceipt()">💾 حفظ الإيصال في Drive</button>
+            <button class="btn btn-print" onclick="window.print()">🖨️ طباعة الإيصال</button>
+        </div>
+    </div>
+
+    <!-- القسم 3: حاسبة نسبة الخام والهالك والغسيل -->
+    <div id="prod-sec" class="section">
+        <h2>حاسبة كفاءة الإنتاج والهالك والغسيل</h2>
+        <div class="row">
+            <div class="col form-group">
+                <label>وزن الخام الداخل (كجم)</label>
+                <input type="number" id="w-total" placeholder="مثال: 1000" oninput="calcProduction()">
+            </div>
+            <div class="col form-group">
+                <label>وزن المنتج الصافي (كجم)</label>
+                <input type="number" id="w-product" placeholder="مثال: 850" oninput="calcProduction()">
+            </div>
+            <div class="col form-group">
+                <label>وزن الهالك / الفرز (كجم)</label>
+                <input type="number" id="w-waste" placeholder="مثال: 100" oninput="calcProduction()">
+            </div>
+        </div>
+
+        <div id="prod-warning" style="color: var(--red); font-weight: bold; display: none; margin: 10px 0;">
+            ⚠️ تنبيه: مجموع وزن المنتج والهالك أكبر من وزن الخام الأصلي!
+        </div>
+
+        <div class="stats-grid">
+            <div class="stat-box" style="border-color: var(--green);">
+                <div>نسبة المنتج الصافي</div>
+                <div class="stat-val" style="color: var(--green);" id="pct-product">0%</div>
+                <small id="kg-product">0 كجم</small>
+            </div>
+            <div class="stat-box" style="border-color: var(--red);">
+                <div>نسبة الهالك</div>
+                <div class="stat-val" style="color: var(--red);" id="pct-waste">0%</div>
+                <small id="kg-waste">0 كجم</small>
+            </div>
+            <div class="stat-box" style="border-color: var(--blue);">
+                <div>نسبة الغسيل (الشوائب والأتربة)</div>
+                <div class="stat-val" style="color: var(--blue);" id="pct-wash">0%</div>
+                <small id="kg-wash">0 كجم</small>
+            </div>
+        </div>
+
+        <button class="btn btn-save no-print" onclick="saveProduction()">💾 تسجيل التقرير في Drive</button>
+    </div>
+
+    <!-- القسم 4: الأرشيف السحابي -->
+    <div id="archive-sec" class="section">
+        <h2>الأرشيف السحابي (Google Drive)</h2>
+        <p style="font-size: 13px; color: #aaa;">اضغط على علامة (X) أعلى يسار أي مستند لحذفه نهائياً برقم الإدارة السري.</p>
+        <div id="records-container">جاري تحميل البيانات...</div>
+    </div>
+
+    <script src="app.js"></script>
+    <script src="delete-handler.js"></script>
+</body>
+</html>
+
