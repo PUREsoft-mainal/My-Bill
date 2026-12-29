@@ -95,16 +95,16 @@ async function saveReceipt() {
 }
 
 function calcProduction() {
+    const now = new Date().toLocaleString("ar-EG");
+    const dtInput = document.getElementById("shift-datetime");
+    if (dtInput && !dtInput.value) dtInput.value = now;
+
     const total = parseFloat(document.getElementById("w-total").value) || 0;
     const product = parseFloat(document.getElementById("w-product").value) || 0;
     const waste = parseFloat(document.getElementById("w-waste").value) || 0;
 
     const warning = document.getElementById("prod-warning");
-    if (product + waste > total && total > 0) {
-        warning.style.display = "block";
-    } else {
-        warning.style.display = "none";
-    }
+    warning.style.display = (product + waste > total && total > 0) ? "block" : "none";
 
     const wash = Math.max(0, total - (product + waste));
     const pctProduct = total > 0 ? ((product / total) * 100).toFixed(2) : 0;
@@ -113,24 +113,29 @@ function calcProduction() {
 
     document.getElementById("pct-product").innerText = pctProduct + "%";
     document.getElementById("kg-product").innerText = product + " كجم";
-
     document.getElementById("pct-waste").innerText = pctWaste + "%";
     document.getElementById("kg-waste").innerText = waste + " كجم";
-
     document.getElementById("pct-wash").innerText = pctWash + "%";
     document.getElementById("kg-wash").innerText = wash.toFixed(2) + " كجم";
 }
 
+
 async function saveProduction() {
     const total = parseFloat(document.getElementById("w-total").value) || 0;
-    if (total <= 0) return alert("⚠️ يرجى إدخال وزن الخام الداخل أولاً.");
+    const engineer = document.getElementById("shift-engineer").value.trim();
+    const dt = document.getElementById("shift-datetime").value || new Date().toLocaleString("ar-EG");
 
-    const empName = document.getElementById("emp-name").value.trim() || "الإدارة";
+    if (total <= 0) return alert("⚠️ يرجى إدخال وزن الخام الداخل أولاً.");
+    if (!engineer) return alert("⚠️ يرجى إدخال اسم مهندس الوردية.");
+
+    const empName = document.getElementById("emp-name").value.trim() || engineer;
     const payload = {
         employeeName: empName,
         deviceID: deviceID,
         department: "تقرير إنتاج وغسيل",
         details: {
+            "مهندس_الوردية": engineer,
+            "وقت_وتاريخ_الاستخراج": dt,
             "وزن_الخام": total + " كجم",
             "المنتج_الصافي": document.getElementById("kg-product").innerText + " (" + document.getElementById("pct-product").innerText + ")",
             "الهالك": document.getElementById("kg-waste").innerText + " (" + document.getElementById("pct-waste").innerText + ")",
@@ -159,36 +164,73 @@ async function sendToDrive(payload) {
 }
 
 async function loadData() {
-    const container = document.getElementById("records-container");
-    container.innerHTML = "⏳ جاري جلب السجلات من Google Drive...";
+    const containers = ["invoices-list", "quotes-list", "receipts-list", "production-list"];
+    containers.forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.innerHTML = "⏳ جاري التحميل...";
+    });
+
     try {
         const res = await fetch(GOOGLE_SCRIPT_URL);
         allRecords = await res.json();
-        if (!allRecords || allRecords.length === 0) {
-            container.innerHTML = "<p>لا توجد مستندات محفوظة حتى الآن.</p>";
-            return;
-        }
 
-        container.innerHTML = allRecords.map((rec, index) => {
-            let detailsHtml = "";
+        let invHtml = "", quoHtml = "", recHtml = "", prodHtml = "";
+
+        allRecords.forEach((rec, index) => {
+            let tableContent = `<table class="mini-table">`;
             for (const [key, val] of Object.entries(rec.details || {})) {
                 if (Array.isArray(val)) {
-                    detailsHtml += `<div><strong>${key}:</strong><ul>` + val.map(i => `<li>${i.name} (${i.qty} × ${i.price} = ${i.total})</li>`).join("") + `</ul></div>`;
+                    tableContent += `<tr><td colspan="2" style="padding:0;">
+                        <table class="mini-table" style="margin:0; border:none;">
+                            <tr><th>الصنف</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr>
+                            ${val.map(i => `<tr><td>${i.name}</td><td>${i.qty}</td><td>${i.price}</td><td>${i.total}</td></tr>`).join("")}
+                        </table>
+                    </td></tr>`;
                 } else {
-                    detailsHtml += `<div><strong>${key.replace(/_/g, " ")}:</strong> ${val}</div>`;
+                    tableContent += `<tr><th>${key.replace(/_/g, " ")}</th><td>${val}</td></tr>`;
                 }
             }
+            tableContent += `</table>`;
 
-            return `
-                <div class="record-card">
+            const cardHtml = `
+                <div class="record-card" id="card-${index}">
                     <button class="delete-x-btn" title="حذف المستند" onclick="confirmAndDeleteRecord(${index})">X</button>
-                    <div style="color: var(--gold); font-weight: bold; font-size: 17px; margin-bottom: 5px;">📌 ${rec.department}</div>
-                    <div style="font-size: 12px; color: #8fa1b3; margin-bottom: 10px;">🕒 ${rec.timestamp} | 👤 ${rec.employeeName} | 📱 ${rec.deviceID}</div>
-                    <div style="line-height: 1.7;">${detailsHtml}</div>
+                    <div class="company-header" style="border-bottom:1px solid #444; padding-bottom:5px; margin-bottom:8px;">
+                        <img src="logo.png" alt="Logo" style="max-height:45px;" onerror="this.style.display='none'">
+                        <div style="color: var(--gold); font-weight: bold; font-size: 15px;">📌 ${rec.department}</div>
+                    </div>
+                    <div style="font-size: 11px; color: #8fa1b3; margin-bottom: 6px; text-align:center;">🕒 ${rec.timestamp} | 👤 ${rec.employeeName}</div>
+                    ${tableContent}
+                    <button class="print-card-btn" onclick="printSingleCard(${index})">🖨️ طباعة هذا المستند</button>
                 </div>
             `;
-        }).join("");
+
+            if (rec.department === "فاتورة مبيعات") invHtml += cardHtml;
+            else if (rec.department === "عرض سعر") quoHtml += cardHtml;
+            else if (rec.department === "إيصال استلام نقدية") recHtml += cardHtml;
+            else if (rec.department === "تقرير إنتاج وغسيل") prodHtml += cardHtml;
+        });
+
+        document.getElementById("invoices-list").innerHTML = invHtml || "<p style='text-align:center;color:#777;'>لا توجد فواتير</p>";
+        document.getElementById("quotes-list").innerHTML = quoHtml || "<p style='text-align:center;color:#777;'>لا توجد عروض أسعار</p>";
+        document.getElementById("receipts-list").innerHTML = recHtml || "<p style='text-align:center;color:#777;'>لا توجد إيصالات</p>";
+        document.getElementById("production-list").innerHTML = prodHtml || "<p style='text-align:center;color:#777;'>لا توجد تقارير إنتاج</p>";
+
     } catch (e) {
-        container.innerHTML = "<p style='color:var(--red);'>❌ فشل تحميل البيانات من السحابة.</p>";
+        containers.forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.innerHTML = "<p style='color:var(--red);'>❌ فشل تحميل البيانات.</p>";
+        });
     }
+}
+
+function printSingleCard(index) {
+    const card = document.getElementById(`card-${index}`).cloneNode(true);
+    const printArea = document.getElementById("single-print-area");
+    printArea.innerHTML = "";
+    printArea.appendChild(card);
+
+    document.body.classList.add("printing-single");
+    window.print();
+    document.body.classList.remove("printing-single");
 }
