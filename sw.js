@@ -29,7 +29,7 @@ self.addEventListener("activate", e => {
 
 // جلب التحديثات من الشبكة أولاً، والرجوع للكاش فقط عند انقطاع الإنترنت
 self.addEventListener("fetch", e => {
-  if (e.request.url.includes("https://google.com")) return;
+  if (e.request.url.includes("https://script.google.com")) return;
   e.respondWith(
     fetch(e.request)
       .then(res => {
