@@ -145,16 +145,51 @@ async function saveProduction() {
     await sendToDrive(payload);
 }
 
+// --- نظام الحفظ بدون إنترنت (Offline Queue) ---
+function getOfflineQueue() {
+    return JSON.parse(localStorage.getItem("factory_offline_queue") || "[]");
+}
+
+function saveToOfflineQueue(payload) {
+    const queue = getOfflineQueue();
+    payload.offlineSavedAt = new Date().toLocaleString("ar-EG");
+    queue.push(payload);
+    localStorage.setItem("factory_offline_queue", JSON.stringify(queue));
+    updateOfflineBanner();
+}
+
+function updateOfflineBanner() {
+    const queue = getOfflineQueue();
+    const banner = document.getElementById("offline-banner");
+    const text = document.getElementById("offline-count-text");
+    if (!banner) return;
+
+    if (queue.length > 0) {
+        banner.style.display = "flex";
+        text.innerText = `⚠️ يوجد (${queue.length}) مستند محفوظ على الجهاز في انتظار عودة الإنترنت للرفع إلى Drive.`;
+    } else {
+        banner.style.display = "none";
+    }
+}
+
 async function sendToDrive(payload) {
     const saveBtns = document.querySelectorAll(".btn-save");
     const originalTexts = Array.from(saveBtns).map(btn => btn.innerText);
 
-    // 1. تجميد أزرار الحفظ أثناء الرفع
     saveBtns.forEach(btn => {
         btn.disabled = true;
         btn.style.opacity = "0.6";
-        btn.innerText = "⏳ جاري الحفظ في Drive...";
+        btn.innerText = "⏳ جاري الحفظ...";
     });
+
+    // إذا كان الجهاز غير متصل بالإنترنت أصلاً
+    if (!navigator.onLine) {
+        saveToOfflineQueue(payload);
+        clearCurrentForm();
+        alert("📴 لا يوجد اتصال بالإنترنت: تم حفظ المستند بأمان على ذاكرة الجهاز، وسيُرفع تلقائياً إلى Google Drive فور عودة الشبكة.");
+        resetSaveButtons(saveBtns, originalTexts);
+        return;
+    }
 
     try {
         const res = await fetch(GOOGLE_SCRIPT_URL, {
@@ -166,21 +201,73 @@ async function sendToDrive(payload) {
 
         if (result.success) {
             alert("✅ تم الحفظ في Google Drive بنجاح!");
-            clearCurrentForm(); // 2. مسح البيانات تلقائياً عند النجاح فقط
+            clearCurrentForm();
         } else {
-            alert("❌ خطأ أثناء الحفظ: " + result.error);
+            // في حال خطأ من السيرفر نحفظه محلياً أيضاً للأمان
+            saveToOfflineQueue(payload);
+            clearCurrentForm();
+            alert("⚠️ تعذر الوصول للسحابة حالياً، تم حفظ المستند محلياً في قائمة الانتظار لرفعه لاحقاً.");
         }
     } catch (e) {
-        alert("❌ تعذر الاتصال بالخادم، لم يتم مسح البيانات. تأكد من الإنترنت وحاول مرة أخرى.");
+        saveToOfflineQueue(payload);
+        clearCurrentForm();
+        alert("📴 انقطع الاتصال بالخادم: تم حفظ المستند محلياً بأمان، وسيُرفع تلقائياً عند استقرار الإنترنت.");
     } finally {
-        // 3. إعادة تفعيل الأزرار في كلتا الحالتين
-        saveBtns.forEach((btn, i) => {
-            btn.disabled = false;
-            btn.style.opacity = "1";
-            btn.innerText = originalTexts[i];
-        });
+        resetSaveButtons(saveBtns, originalTexts);
     }
 }
+
+function resetSaveButtons(btns, texts) {
+    btns.forEach((btn, i) => {
+        btn.disabled = false;
+        btn.style.opacity = "1";
+        btn.innerText = texts[i];
+    });
+}
+
+// دالة رفع المستندات المعلقة تلقائياً أو يدوياً
+let isSyncing = false;
+async function syncOfflineQueue() {
+    if (isSyncing || !navigator.onLine) return;
+    let queue = getOfflineQueue();
+    if (queue.length === 0) return;
+
+    isSyncing = true;
+    const text = document.getElementById("offline-count-text");
+    if (text) text.innerText = "🔄 جاري مزامنة ورفع المستندات المعلقة إلى Google Drive...";
+
+    const remaining = [];
+    for (const item of queue) {
+        try {
+            const res = await fetch(GOOGLE_SCRIPT_URL, {
+                method: "POST",
+                headers: { "Content-Type": "text/plain;charset=utf-8" },
+                body: JSON.stringify(item)
+            });
+            const result = await res.json();
+            if (!result.success) remaining.push(item);
+        } catch (e) {
+            remaining.push(item);
+        }
+    }
+
+    localStorage.setItem("factory_offline_queue", JSON.stringify(remaining));
+    isSyncing = false;
+    updateOfflineBanner();
+
+    if (remaining.length === 0) {
+        alert("✅ تمت مزامنة جميع المستندات المعلقة مع Google Drive بنجاح!");
+    }
+}
+
+// مراقبة عودة الإنترنت وتشغيل المزامنة تلقائياً عند فتح التطبيق
+window.addEventListener("online", syncOfflineQueue);
+window.addEventListener("load", () => {
+    updateOfflineBanner();
+    if (navigator.onLine) syncOfflineQueue();
+});
+
+
 
 // دالة تفريغ الخانات بعد نجاح الإرسال فقط
 function clearCurrentForm() {
