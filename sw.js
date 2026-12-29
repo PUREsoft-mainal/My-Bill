@@ -1,4 +1,4 @@
-const CACHE_NAME = "factory-bill-v2"; // قم بتغيير الرقم (v3, v4...) مع كل تحديث مستقبلي
+const CACHE_NAME = "factory-bill-v3"; // قم بتغيير الرقم (v3, v4...) مع كل تحديث مستقبلي
 const ASSETS = [
   "./",
   "./index.html",
