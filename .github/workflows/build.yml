@@ -1,0 +1,81 @@
+name: Build Android APK & Windows App
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  # 1. بناء تطبيق الأندرويد (APK)
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Prepare Web Files & Capacitor
+        run: |
+          mkdir -p www
+          cp *.html *.js *.json *.png www/ 2>/dev/null || true
+          npm init -y
+          npm install @capacitor/core @capacitor/cli @capacitor/android
+          npx cap init "FactoryBill" "com.honor.factorybill" --web-dir=www
+          npx cap add android
+          npx cap sync android
+
+      - name: Grant Internet Permission to AndroidManifest
+        run: |
+          sed -i 's/<application/<uses-permission android:name="android.permission.INTERNET" \/>\n    <application/' android/app/src/main/AndroidManifest.xml
+
+      - name: Build Debug APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Android-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+
+  # 2. بناء برنامج الويندوز (Windows Portable)
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Create Electron Wrapper & Build
+        run: |
+          mkdir www
+          copy *.html www\ 2>nul
+          copy *.js www\ 2>nul
+          copy *.json www\ 2>nul
+          copy *.png www\ 2>nul
+          npm init -y
+          npm install --save-dev electron electron-packager
+          echo const { app, BrowserWindow } = require('electron'); app.whenReady().then(() => { const win = new BrowserWindow({ width: 1200, height: 800, autoHideMenuBar: true, icon: 'www/logo.png' }); win.loadFile('www/index.html'); }); > main.js
+          npx electron-packager . FactoryBill --platform=win32 --arch=x64 --out=dist --overwrite
+
+      - name: Upload Windows App
+        uses: actions/upload-artifact@v4
+        with:
+          name: Windows-App
+          path: dist/FactoryBill-win32-x64/
