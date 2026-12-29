@@ -34,15 +34,52 @@ function removeRow(btn) {
     }
 }
 
+function toggleTaxOptions() {
+    const docType = document.getElementById("doc-type").value;
+    const isQuote = (docType === "عرض سعر");
+    document.getElementById("quote-tax-mode-box").style.display = isQuote ? "block" : "none";
+    calcInvoice();
+}
+
 function calcInvoice() {
-    let grandTotal = 0;
+    let subTotal = 0;
     document.querySelectorAll("#items-body tr").forEach(row => {
         const qty = parseFloat(row.querySelector(".item-qty").value) || 0;
         const price = parseFloat(row.querySelector(".item-price").value) || 0;
         const total = qty * price;
         row.querySelector(".item-total").innerText = total.toFixed(2);
-        grandTotal += total;
+        subTotal += total;
     });
+
+    const docType = document.getElementById("doc-type").value;
+    const taxRate = parseFloat(document.getElementById("tax-rate").value) || 0;
+    const quoteMode = document.getElementById("quote-tax-mode").value;
+
+    let taxAmount = 0;
+    let grandTotal = subTotal;
+
+    if (docType === "فاتورة مبيعات") {
+        document.getElementById("tax-rate-box").style.display = "block";
+        document.getElementById("tax-amount-row").style.display = "block";
+        taxAmount = subTotal * (taxRate / 100);
+        grandTotal = subTotal + taxAmount;
+    } else {
+        // عرض سعر
+        if (quoteMode === "شامل الضريبة") {
+            document.getElementById("tax-rate-box").style.display = "block";
+            document.getElementById("tax-amount-row").style.display = "block";
+            taxAmount = subTotal * (taxRate / 100);
+            grandTotal = subTotal + taxAmount;
+        } else {
+            document.getElementById("tax-rate-box").style.display = "none";
+            document.getElementById("tax-amount-row").style.display = "none";
+            taxAmount = 0;
+            grandTotal = subTotal;
+        }
+    }
+
+    document.getElementById("sub-total").innerText = subTotal.toFixed(2);
+    document.getElementById("tax-amount").innerText = taxAmount.toFixed(2);
     document.getElementById("grand-total").innerText = grandTotal.toFixed(2);
 }
 
@@ -60,15 +97,29 @@ async function saveDocument() {
         if (name) items.push({ name, qty, price, total: qty * price });
     });
 
+    const detailsObj = {
+        "العميل": client,
+        "الأصناف": items,
+        "المجموع_الفرعي": document.getElementById("sub-total").innerText + " ج.م"
+    };
+
+    if (docType === "عرض سعر") {
+        const mode = document.getElementById("quote-tax-mode").value;
+        detailsObj["حالة_الضريبة"] = mode;
+        if (mode === "شامل الضريبة") {
+            detailsObj["قيمة_الضريبة"] = document.getElementById("tax-amount").innerText + " ج.م (" + document.getElementById("tax-rate").value + "%)";
+        }
+    } else {
+        detailsObj["قيمة_الضريبة"] = document.getElementById("tax-amount").innerText + " ج.م (" + document.getElementById("tax-rate").value + "%)";
+    }
+
+    detailsObj["الإجمالي_النهائي"] = document.getElementById("grand-total").innerText + " ج.م";
+
     const payload = {
         employeeName: empName,
         deviceID: deviceID,
         department: docType,
-        details: {
-            "العميل": client,
-            "الأصناف": items,
-            "الإجمالي_النهائي": document.getElementById("grand-total").innerText + " ج.م"
-        }
+        details: detailsObj
     };
     await sendToDrive(payload);
 }
@@ -309,54 +360,114 @@ async function loadData() {
     try {
         const res = await fetch(GOOGLE_SCRIPT_URL);
         allRecords = await res.json();
-
-        let invHtml = "", quoHtml = "", recHtml = "", prodHtml = "";
-
-        allRecords.forEach((rec, index) => {
-            let tableContent = `<table class="mini-table">`;
-            for (const [key, val] of Object.entries(rec.details || {})) {
-                if (Array.isArray(val)) {
-                    tableContent += `<tr><td colspan="2" style="padding:0;">
-                        <table class="mini-table" style="margin:0; border:none;">
-                            <tr><th>الصنف</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr>
-                            ${val.map(i => `<tr><td>${i.name}</td><td>${i.qty}</td><td>${i.price}</td><td>${i.total}</td></tr>`).join("")}
-                        </table>
-                    </td></tr>`;
-                } else {
-                    tableContent += `<tr><th>${key.replace(/_/g, " ")}</th><td>${val}</td></tr>`;
-                }
-            }
-            tableContent += `</table>`;
-
-            const cardHtml = `
-                <div class="record-card" id="card-${index}">
-                    <button class="delete-x-btn" title="حذف المستند" onclick="confirmAndDeleteRecord(${index})">X</button>
-                    <div class="company-header" style="border-bottom:1px solid #444; padding-bottom:5px; margin-bottom:8px;">
-                        <img src="logo.png" alt="Logo" style="max-height:45px;" onerror="this.style.display='none'">
-                        <div style="color: var(--gold); font-weight: bold; font-size: 15px;">📌 ${rec.department}</div>
-                    </div>
-                    <div style="font-size: 11px; color: #8fa1b3; margin-bottom: 6px; text-align:center;">🕒 ${rec.timestamp} | 👤 ${rec.employeeName}</div>
-                    ${tableContent}
-                    <button class="print-card-btn" onclick="printSingleCard(${index})">🖨️ طباعة هذا المستند</button>
-                </div>
-            `;
-
-            if (rec.department === "فاتورة مبيعات") invHtml += cardHtml;
-            else if (rec.department === "عرض سعر") quoHtml += cardHtml;
-            else if (rec.department === "إيصال استلام نقدية") recHtml += cardHtml;
-            else if (rec.department === "تقرير إنتاج وغسيل") prodHtml += cardHtml;
-        });
-
-        document.getElementById("invoices-list").innerHTML = invHtml || "<p style='text-align:center;color:#777;'>لا توجد فواتير</p>";
-        document.getElementById("quotes-list").innerHTML = quoHtml || "<p style='text-align:center;color:#777;'>لا توجد عروض أسعار</p>";
-        document.getElementById("receipts-list").innerHTML = recHtml || "<p style='text-align:center;color:#777;'>لا توجد إيصالات</p>";
-        document.getElementById("production-list").innerHTML = prodHtml || "<p style='text-align:center;color:#777;'>لا توجد تقارير إنتاج</p>";
-
+        renderRecords(allRecords, "all");
     } catch (e) {
         containers.forEach(id => {
             const el = document.getElementById(id);
             if (el) el.innerHTML = "<p style='color:var(--red);'>❌ فشل تحميل البيانات.</p>";
         });
+    }
+}
+
+// تحويل الأرقام العربية إلى إنجليزية واستخراج مكونات التاريخ والوقت بدقة
+function parseRecordTimestamp(tsStr) {
+    const normalized = String(tsStr).replace(/[٠-٩]/g, d => "٠١٢٣٤٥٦٧٨٩".indexOf(d));
+    const nums = normalized.match(/\d+/g);
+    if (!nums || nums.length < 3) return null;
+
+    let day = parseInt(nums[0], 10);
+    let month = parseInt(nums[1], 10);
+    let year = parseInt(nums[2], 10);
+    if (nums[0].length === 4) { year = parseInt(nums[0], 10); month = parseInt(nums[1], 10); day = parseInt(nums[2], 10); }
+
+    let hour = nums[3] ? parseInt(nums[3], 10) : 0;
+    const min = nums[4] ? parseInt(nums[4], 10) : 0;
+    const sec = nums[5] ? parseInt(nums[5], 10) : 0;
+
+    if ((normalized.includes("م") || normalized.includes("PM")) && hour < 12) hour += 12;
+    if ((normalized.includes("ص") || normalized.includes("AM")) && hour === 12) hour = 0;
+
+    return { day, month, year, hour, min, sec };
+}
+
+function applyArchiveFilter(section) {
+    const d = document.getElementById(`f-day-${section}`).value.trim();
+    const m = document.getElementById(`f-month-${section}`).value.trim();
+    const y = document.getElementById(`f-year-${section}`).value.trim();
+    const h = document.getElementById(`f-hour-${section}`).value.trim();
+    const min = document.getElementById(`f-min-${section}`).value.trim();
+    const sec = document.getElementById(`f-sec-${section}`).value.trim();
+
+    const filtered = allRecords.filter(rec => {
+        const dt = parseRecordTimestamp(rec.timestamp);
+        if (!dt) return false;
+        if (y && dt.year !== parseInt(y, 10)) return false;
+        if (m && dt.month !== parseInt(m, 10)) return false;
+        if (d && dt.day !== parseInt(d, 10)) return false;
+        if (h !== "" && dt.hour !== parseInt(h, 10)) return false;
+        if (min !== "" && dt.min !== parseInt(min, 10)) return false;
+        if (sec !== "" && dt.sec !== parseInt(sec, 10)) return false;
+        return true;
+    });
+
+    renderRecords(filtered, section);
+}
+
+function resetArchiveFilter(section) {
+    ["day", "month", "year", "hour", "min", "sec"].forEach(field => {
+        const el = document.getElementById(`f-${field}-${section}`);
+        if (el) el.value = "";
+    });
+    renderRecords(allRecords, section);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function renderRecords(recordsList, targetSection) {
+    let invHtml = "", quoHtml = "", recHtml = "", prodHtml = "";
+
+    recordsList.forEach(rec => {
+        const originalIndex = allRecords.indexOf(rec);
+        let tableContent = `<table class="mini-table">`;
+        for (const [key, val] of Object.entries(rec.details || {})) {
+            if (Array.isArray(val)) {
+                tableContent += `<tr><td colspan="2" style="padding:0;">
+                    <table class="mini-table" style="margin:0; border:none;">
+                        <tr><th>الصنف</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr>
+                        ${val.map(i => `<tr><td>${i.name}</td><td>${i.qty}</td><td>${i.price}</td><td>${i.total}</td></tr>`).join("")}
+                    </table>
+                </td></tr>`;
+            } else {
+                tableContent += `<tr><th>${key.replace(/_/g, " ")}</th><td>${val}</td></tr>`;
+            }
+        }
+        tableContent += `</table>`;
+
+        const cardHtml = `
+            <div class="record-card" id="card-${originalIndex}">
+                <button class="delete-x-btn" title="حذف المستند" onclick="confirmAndDeleteRecord(${originalIndex})">X</button>
+                <div class="company-header" style="border-bottom:1px solid #444; padding-bottom:5px; margin-bottom:8px;">
+                    <img src="logo.png" alt="Logo" style="max-height:45px;" onerror="this.style.display='none'">
+                    <div style="color: var(--gold); font-weight: bold; font-size: 15px;">📌 ${rec.department}</div>
+                </div>
+                <div style="font-size: 11px; color: #8fa1b3; margin-bottom: 6px; text-align:center;">🕒 ${rec.timestamp} | 👤 ${rec.employeeName}</div>
+                ${tableContent}
+                <button class="print-card-btn" onclick="printSingleCard(${originalIndex})">🖨️ طباعة هذا المستند</button>
+            </div>
+        `;
+
+        if (rec.department === "فاتورة مبيعات") invHtml += cardHtml;
+        else if (rec.department === "عرض سعر") quoHtml += cardHtml;
+        else if (rec.department === "إيصال استلام نقدية") recHtml += cardHtml;
+        else if (rec.department === "تقرير إنتاج وغسيل") prodHtml += cardHtml;
+    });
+
+    if (targetSection === "all" || targetSection === "docs") {
+        document.getElementById("invoices-list").innerHTML = invHtml || "<p style='text-align:center;color:#777;'>لا توجد فواتير مطابقة</p>";
+        document.getElementById("quotes-list").innerHTML = quoHtml || "<p style='text-align:center;color:#777;'>لا توجد عروض أسعار مطابقة</p>";
+    }
+    if (targetSection === "all" || targetSection === "ops") {
+        document.getElementById("receipts-list").innerHTML = recHtml || "<p style='text-align:center;color:#777;'>لا توجد إيصالات مطابقة</p>";
+        document.getElementById("production-list").innerHTML = prodHtml || "<p style='text-align:center;color:#777;'>لا توجد تقارير إنتاج مطابقة</p>";
     }
 }
 
